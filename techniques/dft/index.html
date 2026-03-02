@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Discrete Fourier Transform — Signal Processing Zoo</title>
+    <meta name="description" content="Interactive deep-dive into the DFT with D3.js waveform and spectrum visualization.">
+
+    <style>
+        :root {
+            --bg-primary:#0d1117;--bg-secondary:#161b22;--bg-card:#1c2128;
+            --bg-card-hover:#272d36;--bg-input:#21262d;
+            --text-primary:#e6edf3;--text-secondary:#8b949e;--text-muted:#6e7681;
+            --text-link:#58a6ff;--border-default:#30363d;--border-muted:#21262d;
+            --radius-sm:6px;--radius-md:10px;--transition:.2s ease;
+        }
+        :root[data-theme="light"] {
+            --bg-primary:#ffffff;--bg-secondary:#f6f8fa;--bg-card:#ffffff;
+            --bg-card-hover:#f3f4f6;--bg-input:#f6f8fa;
+            --text-primary:#1f2328;--text-secondary:#656d76;--text-muted:#8b949e;
+            --text-link:#0969da;--border-default:#d0d7de;--border-muted:#d8dee4;
+        }
+        *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+        body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+             color:var(--text-primary);background:var(--bg-primary);-webkit-font-smoothing:antialiased;
+             line-height:1.6}
+    </style>
+    <link rel="stylesheet" href="../../css/item.css">
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+    <div class="item-page">
+
+        <nav class="item-nav">
+            <a href="https://malphons.github.io/app_ma_signalprocessing_zoo/" class="item-nav__back">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M19 12H5M12 19l-7-7 7-7"/>
+                </svg>
+                Back to Zoo
+            </a>
+        </nav>
+
+        <section class="item-hero">
+            <h1 class="item-hero__title">Discrete Fourier Transform</h1>
+            <div class="item-hero__meta">
+                <span class="item-hero__badge" style="background:#58a6ff;color:#fff">Transforms</span>
+                <span class="item-hero__badge" style="background:rgba(88,166,255,.15);color:#58a6ff">Fourier</span>
+                <span class="item-hero__year">Est. 1805</span>
+            </div>
+            <p class="item-hero__desc">
+                Decomposes a finite-length discrete signal into its constituent frequency
+                components by correlating the signal with complex sinusoids at each frequency bin.
+            </p>
+        </section>
+
+        <!-- Interactive Diagram -->
+        <div class="item-diagram">
+            <div class="item-diagram__controls">
+                <button class="item-diagram__btn" id="btn-phase">Show Phase</button>
+                <button class="item-diagram__btn" onclick="SPZoo.diagram.resetZoom()">Reset View</button>
+            </div>
+            <div id="diagram-container"></div>
+            <div id="diagram-stats" style="padding:8px 0 0;font-size:.78rem;color:var(--text-muted)"></div>
+        </div>
+
+        <!-- Sliders -->
+        <div class="item-slider" id="slider-freq1">
+            <span class="item-slider__label">Frequency 1:</span>
+            <input type="range" class="item-slider__input" min="1" max="60" step="1" value="5">
+            <span class="item-slider__value">5 Hz</span>
+        </div>
+        <div class="item-slider" id="slider-amp1">
+            <span class="item-slider__label">Amplitude 1:</span>
+            <input type="range" class="item-slider__input" min="0" max="2" step="0.1" value="1.0">
+            <span class="item-slider__value">1.0</span>
+        </div>
+        <div class="item-slider" id="slider-freq2">
+            <span class="item-slider__label">Frequency 2:</span>
+            <input type="range" class="item-slider__input" min="1" max="60" step="1" value="12">
+            <span class="item-slider__value">12 Hz</span>
+        </div>
+        <div class="item-slider" id="slider-amp2">
+            <span class="item-slider__label">Amplitude 2:</span>
+            <input type="range" class="item-slider__input" min="0" max="2" step="0.1" value="0.5">
+            <span class="item-slider__value">0.5</span>
+        </div>
+        <div class="item-slider" id="slider-noise">
+            <span class="item-slider__label">Noise Level:</span>
+            <input type="range" class="item-slider__input" min="0" max="1" step="0.05" value="0">
+            <span class="item-slider__value">0.00</span>
+        </div>
+
+        <!-- Tabs -->
+        <div class="item-tabs">
+            <button class="item-tab-btn item-tab-btn--active" data-tab="overview">Overview</button>
+            <button class="item-tab-btn" data-tab="howto">How It Works</button>
+            <button class="item-tab-btn" data-tab="math">Math</button>
+            <button class="item-tab-btn" data-tab="code">Code</button>
+            <button class="item-tab-btn" data-tab="references">References</button>
+        </div>
+
+        <!-- Tab: Overview -->
+        <div class="item-tab-content item-tab-content--active" id="tab-overview">
+            <div class="item-section">
+                <h2>Overview</h2>
+                <p>
+                    The Discrete Fourier Transform (DFT) converts a sequence of $N$ equally-spaced
+                    time-domain samples into an equally-spaced sequence of $N$ frequency-domain
+                    coefficients. Each coefficient $X[k]$ measures how much of the signal correlates
+                    with a complex sinusoid at frequency $k \cdot f_s / N$ Hz.
+                </p>
+
+                <h3>When to Use</h3>
+                <ul>
+                    <li>Identifying the frequency content of a sampled signal</li>
+                    <li>Understanding the spectral decomposition concept before moving to FFT</li>
+                    <li>Educational settings where computational cost is acceptable</li>
+                </ul>
+
+                <h3>Key Properties</h3>
+                <ul>
+                    <li><strong>Linearity</strong> &mdash; DFT of a sum equals the sum of individual DFTs</li>
+                    <li><strong>Conjugate symmetry</strong> &mdash; for real signals, $X[N-k] = X[k]^*$</li>
+                    <li><strong>Parseval's theorem</strong> &mdash; energy is preserved between time and frequency domains</li>
+                    <li><strong>Frequency resolution</strong> &mdash; $\Delta f = f_s / N$, determined by sample count and rate</li>
+                </ul>
+
+                <div class="item-proscons">
+                    <div class="item-pros">
+                        <h4>Pros</h4>
+                        <ul>
+                            <li>Conceptually clear &mdash; direct sum of correlations</li>
+                            <li>Works for any $N$ (not just powers of 2)</li>
+                            <li>Foundation for understanding all Fourier methods</li>
+                        </ul>
+                    </div>
+                    <div class="item-cons">
+                        <h4>Cons</h4>
+                        <ul>
+                            <li>$O(N^2)$ complexity &mdash; impractical for large $N$</li>
+                            <li>No time localization (analyzes entire signal at once)</li>
+                            <li>Spectral leakage without windowing</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: How It Works -->
+        <div class="item-tab-content" id="tab-howto">
+            <div class="item-section">
+                <h2>How It Works</h2>
+                <p>
+                    The DFT works by correlating the input signal with a set of complex sinusoids
+                    (basis functions) at evenly spaced frequencies. Think of it as asking: "How much
+                    of each frequency is present in this signal?"
+                </p>
+                <ol style="color:var(--text-secondary);padding-left:20px;margin-bottom:16px">
+                    <li style="margin-bottom:8px">
+                        <strong>Choose a frequency bin $k$:</strong> Each bin represents the
+                        frequency $f_k = k \cdot f_s / N$ Hz. There are $N$ bins total.
+                    </li>
+                    <li style="margin-bottom:8px">
+                        <strong>Generate the basis sinusoid:</strong> Create the complex
+                        exponential $e^{-j 2\pi k n / N}$ for $n = 0, 1, \ldots, N-1$.
+                    </li>
+                    <li style="margin-bottom:8px">
+                        <strong>Correlate with the signal:</strong> Multiply each sample $x[n]$
+                        by the conjugate basis and sum: $X[k] = \sum_{n=0}^{N-1} x[n] \, e^{-j 2\pi k n / N}$.
+                    </li>
+                    <li style="margin-bottom:8px">
+                        <strong>Extract magnitude and phase:</strong> $|X[k]|$ gives the amplitude
+                        at frequency $f_k$; $\angle X[k]$ gives the phase offset.
+                    </li>
+                </ol>
+                <p>
+                    Adjust the sliders above to see how changing signal frequencies and amplitudes
+                    directly moves the spectral peaks in the frequency domain plot.
+                </p>
+            </div>
+        </div>
+
+        <!-- Tab: Math -->
+        <div class="item-tab-content" id="tab-math">
+            <div class="item-section">
+                <h2>Key Equations</h2>
+
+                <div class="item-math">
+                    <div class="item-math__label">Forward DFT</div>
+                    <p>$$X[k] = \sum_{n=0}^{N-1} x[n] \, e^{-j \frac{2\pi}{N} kn}, \quad k = 0, 1, \ldots, N-1$$</p>
+                </div>
+
+                <div class="item-math">
+                    <div class="item-math__label">Inverse DFT</div>
+                    <p>$$x[n] = \frac{1}{N} \sum_{k=0}^{N-1} X[k] \, e^{j \frac{2\pi}{N} kn}, \quad n = 0, 1, \ldots, N-1$$</p>
+                </div>
+
+                <div class="item-math">
+                    <div class="item-math__label">Magnitude &amp; Phase</div>
+                    <p>$$|X[k]| = \sqrt{\text{Re}(X[k])^2 + \text{Im}(X[k])^2}$$</p>
+                    <p>$$\angle X[k] = \text{atan2}(\text{Im}(X[k]),\; \text{Re}(X[k]))$$</p>
+                </div>
+
+                <div class="item-math">
+                    <div class="item-math__label">Parseval's Theorem</div>
+                    <p>$$\sum_{n=0}^{N-1} |x[n]|^2 = \frac{1}{N} \sum_{k=0}^{N-1} |X[k]|^2$$</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: Code -->
+        <div class="item-tab-content" id="tab-code">
+            <div class="item-section">
+                <h2>Example Usage</h2>
+                <div class="item-code">
+                    <div class="item-code__label">Python (NumPy)</div>
+                    <pre><code>import numpy as np
+
+fs = 128          # Sampling rate
+N = 128           # Number of samples
+t = np.arange(N) / fs
+
+# Composite signal: 5 Hz + 12 Hz
+x = np.sin(2 * np.pi * 5 * t) + 0.5 * np.sin(2 * np.pi * 12 * t)
+
+# Compute DFT
+X = np.fft.fft(x)
+freqs = np.fft.fftfreq(N, d=1/fs)
+magnitude = np.abs(X) / N</code></pre>
+                </div>
+
+                <h2>From Scratch</h2>
+                <div class="item-code">
+                    <div class="item-code__label">Python</div>
+                    <pre><code>import numpy as np
+
+def dft(x):
+    """Naive O(N^2) DFT implementation."""
+    N = len(x)
+    X = np.zeros(N, dtype=complex)
+    for k in range(N):
+        for n in range(N):
+            X[k] += x[n] * np.exp(-2j * np.pi * k * n / N)
+    return X
+
+# Usage
+x = np.sin(2 * np.pi * 5 * np.arange(128) / 128)
+X = dft(x)
+magnitude = np.abs(X) / len(x)</code></pre>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: References -->
+        <div class="item-tab-content" id="tab-references">
+            <div class="item-section">
+                <h2>Key References</h2>
+                <ul>
+                    <li>Gauss, C.F. (1805). Unpublished manuscript on trigonometric interpolation.</li>
+                    <li>Oppenheim, A.V. &amp; Schafer, R.W. (2010). <em>Discrete-Time Signal Processing</em>, 3rd ed., Ch. 8.</li>
+                    <li>Smith, S.W. (1997). <em>The Scientist and Engineer's Guide to DSP</em>, Ch. 8.</li>
+                </ul>
+
+                <h3>Related Techniques</h3>
+                <div class="item-related">
+                    <a href="../fft/" class="item-related__link">Fast Fourier Transform</a>
+                    <a href="../stft/" class="item-related__link">Short-Time Fourier Transform</a>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script src="js/data.js"></script>
+    <script src="../../js/shared-diagram.js"></script>
+    <script src="../../js/shared-tabs.js"></script>
+
+    <script>
+    (function () {
+        SPZoo.tabs.init();
+
+        var data = SPZoo.itemData;
+        var p = data.params;
+
+        SPZoo.diagram.init('#diagram-container', data.config);
+
+        var showPhase = false;
+
+        function update() {
+            var samples = data.generateSignal(p);
+            var result = data.computeDFT(samples);
+            var half = data.getHalfSpectrum(result);
+            var normMag = data.normalizeMag(half.magnitude);
+
+            SPZoo.diagram.clear();
+            SPZoo.diagram.drawWaveform(samples);
+            SPZoo.diagram.drawSpectrum(normMag);
+
+            if (showPhase) {
+                SPZoo.diagram.drawPhase(half.phase);
+            }
+
+            var statsEl = document.getElementById('diagram-stats');
+            if (statsEl) {
+                statsEl.textContent = 'N = ' + p.N +
+                    ' samples | fs = ' + p.fs + ' Hz' +
+                    ' | Resolution: ' + (p.fs / p.N).toFixed(1) + ' Hz/bin' +
+                    ' | Operations: ' + (p.N * p.N).toLocaleString();
+            }
+        }
+
+        update();
+
+        /* Phase toggle */
+        document.getElementById('btn-phase').addEventListener('click', function () {
+            showPhase = !showPhase;
+            this.textContent = showPhase ? 'Hide Phase' : 'Show Phase';
+            update();
+        });
+
+        /* Wire up sliders */
+        function wireSlider(id, paramKey, format) {
+            var el = document.getElementById(id);
+            var input = el.querySelector('.item-slider__input');
+            var display = el.querySelector('.item-slider__value');
+            input.addEventListener('input', function () {
+                var val = parseFloat(this.value);
+                p[paramKey] = val;
+                display.textContent = format(val);
+                update();
+            });
+        }
+
+        wireSlider('slider-freq1', 'freq1', function (v) { return v + ' Hz'; });
+        wireSlider('slider-amp1', 'amp1', function (v) { return v.toFixed(1); });
+        wireSlider('slider-freq2', 'freq2', function (v) { return v + ' Hz'; });
+        wireSlider('slider-amp2', 'amp2', function (v) { return v.toFixed(1); });
+        wireSlider('slider-noise', 'noiseLevel', function (v) { return v.toFixed(2); });
+    })();
+    </script>
+</body>
+</html>

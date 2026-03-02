@@ -1,0 +1,43 @@
+{
+    "schema_version": "1.0",
+    "repo_id": "sp-zoo-xfm-fourier",
+    "group": "transforms",
+    "category": "fourier",
+    "label": "Fourier",
+    "color_accent": "#58a6ff",
+    "items": [
+        {
+            "id": "dft",
+            "name": "Discrete Fourier Transform",
+            "short_description": "Decomposes a finite-length discrete signal into its constituent frequency components.",
+            "tags": ["frequency-domain", "spectral", "fundamental"],
+            "year_introduced": 1805,
+            "key_paper": "Gauss (1805)",
+            "complexity": "beginner",
+            "use_cases": ["Frequency analysis", "Spectral decomposition", "Signal characterization"],
+            "related_items": ["fft", "stft"]
+        },
+        {
+            "id": "fft",
+            "name": "Fast Fourier Transform",
+            "short_description": "An efficient O(N log N) algorithm for computing the DFT that revolutionized digital signal processing.",
+            "tags": ["efficient", "divide-and-conquer", "fundamental"],
+            "year_introduced": 1965,
+            "key_paper": "Cooley & Tukey (1965)",
+            "complexity": "intermediate",
+            "use_cases": ["Real-time spectral analysis", "Filter implementation", "Convolution acceleration"],
+            "related_items": ["dft", "stft"]
+        },
+        {
+            "id": "stft",
+            "name": "Short-Time Fourier Transform",
+            "short_description": "Applies windowed Fourier analysis to capture how frequency content evolves over time.",
+            "tags": ["time-frequency", "windowing", "spectrogram"],
+            "year_introduced": 1946,
+            "key_paper": "Gabor (1946)",
+            "complexity": "intermediate",
+            "use_cases": ["Speech analysis", "Music processing", "Time-frequency visualization"],
+            "related_items": ["dft", "fft", "spectrogram"]
+        }
+    ]
+}

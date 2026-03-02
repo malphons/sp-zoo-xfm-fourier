@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fast Fourier Transform — Signal Processing Zoo</title>
+    <meta name="description" content="Interactive deep-dive into the FFT with D3.js waveform and spectrum visualization.">
+
+    <style>
+        :root {
+            --bg-primary:#0d1117;--bg-secondary:#161b22;--bg-card:#1c2128;
+            --bg-card-hover:#272d36;--bg-input:#21262d;
+            --text-primary:#e6edf3;--text-secondary:#8b949e;--text-muted:#6e7681;
+            --text-link:#58a6ff;--border-default:#30363d;--border-muted:#21262d;
+            --radius-sm:6px;--radius-md:10px;--transition:.2s ease;
+        }
+        :root[data-theme="light"] {
+            --bg-primary:#ffffff;--bg-secondary:#f6f8fa;--bg-card:#ffffff;
+            --bg-card-hover:#f3f4f6;--bg-input:#f6f8fa;
+            --text-primary:#1f2328;--text-secondary:#656d76;--text-muted:#8b949e;
+            --text-link:#0969da;--border-default:#d0d7de;--border-muted:#d8dee4;
+        }
+        *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+        body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+             color:var(--text-primary);background:var(--bg-primary);-webkit-font-smoothing:antialiased;
+             line-height:1.6}
+    </style>
+    <link rel="stylesheet" href="../../css/item.css">
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+    <div class="item-page">
+
+        <nav class="item-nav">
+            <a href="https://malphons.github.io/app_ma_signalprocessing_zoo/" class="item-nav__back">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M19 12H5M12 19l-7-7 7-7"/>
+                </svg>
+                Back to Zoo
+            </a>
+        </nav>
+
+        <section class="item-hero">
+            <h1 class="item-hero__title">Fast Fourier Transform</h1>
+            <div class="item-hero__meta">
+                <span class="item-hero__badge" style="background:#58a6ff;color:#fff">Transforms</span>
+                <span class="item-hero__badge" style="background:rgba(88,166,255,.15);color:#58a6ff">Fourier</span>
+                <span class="item-hero__year">Est. 1965</span>
+            </div>
+            <p class="item-hero__desc">
+                An efficient $O(N \log N)$ algorithm for computing the DFT using a divide-and-conquer
+                strategy that revolutionized digital signal processing.
+            </p>
+        </section>
+
+        <!-- Interactive Diagram -->
+        <div class="item-diagram">
+            <div class="item-diagram__controls">
+                <button class="item-diagram__btn" id="btn-compare">Compare DFT</button>
+                <button class="item-diagram__btn" onclick="SPZoo.diagram.resetZoom()">Reset View</button>
+            </div>
+            <div id="diagram-container"></div>
+            <div id="diagram-stats" style="padding:8px 0 0;font-size:.78rem;color:var(--text-muted)"></div>
+        </div>
+
+        <!-- Controls -->
+        <div class="item-slider" id="slider-n">
+            <span class="item-slider__label">N (samples):</span>
+            <select class="item-slider__input" style="flex:0;width:auto;padding:4px 8px;background:var(--bg-input);color:var(--text-primary);border:1px solid var(--border-default);border-radius:6px">
+                <option value="64">64</option>
+                <option value="128">128</option>
+                <option value="256" selected>256</option>
+                <option value="512">512</option>
+            </select>
+            <span class="item-slider__value">256</span>
+        </div>
+        <div class="item-slider" id="slider-freq1">
+            <span class="item-slider__label">Frequency 1:</span>
+            <input type="range" class="item-slider__input" min="1" max="120" step="1" value="10">
+            <span class="item-slider__value">10 Hz</span>
+        </div>
+        <div class="item-slider" id="slider-freq2">
+            <span class="item-slider__label">Frequency 2:</span>
+            <input type="range" class="item-slider__input" min="1" max="120" step="1" value="25">
+            <span class="item-slider__value">25 Hz</span>
+        </div>
+        <div class="item-slider" id="slider-freq3">
+            <span class="item-slider__label">Frequency 3:</span>
+            <input type="range" class="item-slider__input" min="1" max="120" step="1" value="50">
+            <span class="item-slider__value">50 Hz</span>
+        </div>
+        <div class="item-slider" id="slider-noise">
+            <span class="item-slider__label">Noise Level:</span>
+            <input type="range" class="item-slider__input" min="0" max="1" step="0.05" value="0">
+            <span class="item-slider__value">0.00</span>
+        </div>
+
+        <!-- Tabs -->
+        <div class="item-tabs">
+            <button class="item-tab-btn item-tab-btn--active" data-tab="overview">Overview</button>
+            <button class="item-tab-btn" data-tab="howto">How It Works</button>
+            <button class="item-tab-btn" data-tab="math">Math</button>
+            <button class="item-tab-btn" data-tab="code">Code</button>
+            <button class="item-tab-btn" data-tab="references">References</button>
+        </div>
+
+        <!-- Tab: Overview -->
+        <div class="item-tab-content item-tab-content--active" id="tab-overview">
+            <div class="item-section">
+                <h2>Overview</h2>
+                <p>
+                    The Fast Fourier Transform (FFT) computes the same result as the DFT but in
+                    $O(N \log N)$ operations instead of $O(N^2)$. The most common variant, the
+                    Cooley-Tukey radix-2 algorithm, recursively splits the DFT into even- and
+                    odd-indexed sub-DFTs, combining results via butterfly operations with twiddle factors.
+                </p>
+
+                <h3>When to Use</h3>
+                <ul>
+                    <li>Any real-time or performance-critical spectral analysis</li>
+                    <li>Efficient convolution via the frequency domain (multiply then IFFT)</li>
+                    <li>Filter design and implementation</li>
+                </ul>
+
+                <h3>Key Properties</h3>
+                <ul>
+                    <li><strong>Divide and conquer</strong> &mdash; splits $N$-point DFT into two $N/2$-point DFTs</li>
+                    <li><strong>Bit-reversal permutation</strong> &mdash; reorders input before butterfly stages</li>
+                    <li><strong>In-place computation</strong> &mdash; can be computed without extra memory</li>
+                    <li><strong>Power-of-2 constraint</strong> &mdash; radix-2 requires $N = 2^m$ (zero-pad if needed)</li>
+                </ul>
+
+                <div class="item-proscons">
+                    <div class="item-pros">
+                        <h4>Pros</h4>
+                        <ul>
+                            <li>Dramatic speedup: 256-point FFT is ~32x faster than DFT</li>
+                            <li>Numerically identical to the DFT</li>
+                            <li>Hardware-optimized implementations widely available</li>
+                        </ul>
+                    </div>
+                    <div class="item-cons">
+                        <h4>Cons</h4>
+                        <ul>
+                            <li>Radix-2 requires power-of-2 length (mixed-radix variants exist)</li>
+                            <li>Same spectral leakage issues as DFT without windowing</li>
+                            <li>Still no time localization (entire signal at once)</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: How It Works -->
+        <div class="item-tab-content" id="tab-howto">
+            <div class="item-section">
+                <h2>How It Works</h2>
+                <p>
+                    The radix-2 Cooley-Tukey FFT exploits the periodicity and symmetry of the
+                    complex exponential $W_N = e^{-j 2\pi / N}$ to reduce redundant computations.
+                </p>
+                <ol style="color:var(--text-secondary);padding-left:20px;margin-bottom:16px">
+                    <li style="margin-bottom:8px">
+                        <strong>Decimation in time:</strong> Split the $N$-point sequence into
+                        even-indexed ($x[0], x[2], \ldots$) and odd-indexed ($x[1], x[3], \ldots$)
+                        subsequences.
+                    </li>
+                    <li style="margin-bottom:8px">
+                        <strong>Recursive DFTs:</strong> Compute the $N/2$-point DFT of each
+                        subsequence. Continue splitting until you reach 1-point DFTs (trivial).
+                    </li>
+                    <li style="margin-bottom:8px">
+                        <strong>Butterfly combination:</strong> Combine results using:
+                        $X[k] = E[k] + W_N^k \cdot O[k]$ and $X[k + N/2] = E[k] - W_N^k \cdot O[k]$,
+                        where $E$ and $O$ are the even and odd DFTs.
+                    </li>
+                    <li style="margin-bottom:8px">
+                        <strong>Bit-reversal reordering:</strong> In the iterative version, input
+                        samples are reordered by reversing their binary index representation
+                        before the butterfly stages.
+                    </li>
+                </ol>
+                <p>
+                    Click "Compare DFT" above to see the operation count difference. Try changing
+                    $N$ to see how the speedup grows with signal length.
+                </p>
+            </div>
+        </div>
+
+        <!-- Tab: Math -->
+        <div class="item-tab-content" id="tab-math">
+            <div class="item-section">
+                <h2>Key Equations</h2>
+
+                <div class="item-math">
+                    <div class="item-math__label">DFT Decomposition (Danielson-Lanczos)</div>
+                    <p>$$X[k] = \underbrace{\sum_{m=0}^{N/2-1} x[2m]\, W_{N/2}^{mk}}_{E[k]} + W_N^k \underbrace{\sum_{m=0}^{N/2-1} x[2m+1]\, W_{N/2}^{mk}}_{O[k]}$$</p>
+                </div>
+
+                <div class="item-math">
+                    <div class="item-math__label">Butterfly Operation</div>
+                    <p>$$X[k] = E[k] + W_N^k \cdot O[k]$$</p>
+                    <p>$$X[k + N/2] = E[k] - W_N^k \cdot O[k]$$</p>
+                </div>
+
+                <div class="item-math">
+                    <div class="item-math__label">Twiddle Factor</div>
+                    <p>$$W_N^k = e^{-j \frac{2\pi}{N} k}$$</p>
+                </div>
+
+                <div class="item-math">
+                    <div class="item-math__label">Complexity</div>
+                    <p>$$\text{DFT: } O(N^2) \quad \longrightarrow \quad \text{FFT: } O(N \log_2 N)$$</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: Code -->
+        <div class="item-tab-content" id="tab-code">
+            <div class="item-section">
+                <h2>Example Usage</h2>
+                <div class="item-code">
+                    <div class="item-code__label">Python (NumPy)</div>
+                    <pre><code>import numpy as np
+
+fs = 256
+N = 256
+t = np.arange(N) / fs
+
+# Three-component signal
+x = (np.sin(2*np.pi*10*t) +
+     0.7*np.sin(2*np.pi*25*t) +
+     0.3*np.sin(2*np.pi*50*t))
+
+# FFT
+X = np.fft.fft(x)
+freqs = np.fft.fftfreq(N, d=1/fs)
+magnitude = np.abs(X[:N//2]) / N</code></pre>
+                </div>
+
+                <h2>From Scratch (Radix-2)</h2>
+                <div class="item-code">
+                    <div class="item-code__label">Python</div>
+                    <pre><code>import numpy as np
+
+def fft(x):
+    """Recursive radix-2 Cooley-Tukey FFT."""
+    N = len(x)
+    if N <= 1:
+        return x
+    if N % 2 != 0:
+        raise ValueError("N must be a power of 2")
+
+    even = fft(x[0::2])
+    odd  = fft(x[1::2])
+
+    T = [np.exp(-2j * np.pi * k / N) * odd[k]
+         for k in range(N // 2)]
+
+    return [even[k] + T[k] for k in range(N // 2)] + \
+           [even[k] - T[k] for k in range(N // 2)]
+
+# Usage
+x = np.sin(2*np.pi*10*np.arange(256)/256)
+X = np.array(fft(list(x.astype(complex))))</code></pre>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: References -->
+        <div class="item-tab-content" id="tab-references">
+            <div class="item-section">
+                <h2>Key References</h2>
+                <ul>
+                    <li>Cooley, J.W. &amp; Tukey, J.W. (1965). An Algorithm for the Machine Calculation of Complex Fourier Series. <em>Mathematics of Computation</em>, 19(90), 297-301.</li>
+                    <li>Oppenheim, A.V. &amp; Schafer, R.W. (2010). <em>Discrete-Time Signal Processing</em>, 3rd ed., Ch. 9.</li>
+                    <li>Van Loan, C. (1992). <em>Computational Frameworks for the FFT</em>. SIAM.</li>
+                </ul>
+
+                <h3>Related Techniques</h3>
+                <div class="item-related">
+                    <a href="../dft/" class="item-related__link">Discrete Fourier Transform</a>
+                    <a href="../stft/" class="item-related__link">Short-Time Fourier Transform</a>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script src="js/data.js"></script>
+    <script src="../../js/shared-diagram.js"></script>
+    <script src="../../js/shared-tabs.js"></script>
+
+    <script>
+    (function () {
+        SPZoo.tabs.init();
+
+        var data = SPZoo.itemData;
+        var p = data.params;
+
+        SPZoo.diagram.init('#diagram-container', data.config);
+
+        function update() {
+            var samples = data.generateSignal(p);
+            var result = data.computeFFT(samples);
+            var half = data.getHalfSpectrum(result);
+            var normMag = data.normalizeMag(half.magnitude);
+
+            SPZoo.diagram.clear();
+            SPZoo.diagram.drawWaveform(samples);
+            SPZoo.diagram.drawSpectrum(normMag);
+
+            var cmp = data.complexityComparison(p.N);
+            var statsEl = document.getElementById('diagram-stats');
+            if (statsEl) {
+                statsEl.textContent = 'N = ' + p.N +
+                    ' | FFT ops: ' + cmp.fft.toLocaleString() +
+                    ' | DFT ops: ' + cmp.dft.toLocaleString() +
+                    ' | Speedup: ' + cmp.speedup.toFixed(1) + 'x';
+            }
+        }
+
+        update();
+
+        /* Compare DFT button */
+        var comparing = false;
+        document.getElementById('btn-compare').addEventListener('click', function () {
+            comparing = !comparing;
+            this.textContent = comparing ? 'Hide Comparison' : 'Compare DFT';
+            var statsEl = document.getElementById('diagram-stats');
+            if (comparing && statsEl) {
+                var cmp = data.complexityComparison(p.N);
+                statsEl.innerHTML = '<strong style="color:#58a6ff">FFT:</strong> ' + cmp.fft.toLocaleString() + ' ops' +
+                    ' &nbsp;|&nbsp; <strong style="color:#f85149">DFT:</strong> ' + cmp.dft.toLocaleString() + ' ops' +
+                    ' &nbsp;|&nbsp; <strong style="color:#3fb950">Speedup: ' + cmp.speedup.toFixed(1) + 'x</strong>';
+            } else {
+                update();
+            }
+        });
+
+        /* N dropdown */
+        var nSelect = document.querySelector('#slider-n select');
+        var nDisplay = document.querySelector('#slider-n .item-slider__value');
+        nSelect.addEventListener('change', function () {
+            var val = parseInt(this.value);
+            p.N = val;
+            p.fs = val;
+            nDisplay.textContent = val;
+            /* Update freq domain scale */
+            data.config.freqDomainX = [0, val / 2];
+            /* Reinitialize diagram */
+            document.getElementById('diagram-container').innerHTML = '';
+            SPZoo.diagram.init('#diagram-container', data.config);
+            update();
+        });
+
+        /* Wire up sliders */
+        function wireSlider(id, paramKey, format) {
+            var el = document.getElementById(id);
+            var input = el.querySelector('input[type="range"]');
+            if (!input) return;
+            var display = el.querySelector('.item-slider__value');
+            input.addEventListener('input', function () {
+                var val = parseFloat(this.value);
+                p[paramKey] = val;
+                display.textContent = format(val);
+                update();
+            });
+        }
+
+        wireSlider('slider-freq1', 'freq1', function (v) { return v + ' Hz'; });
+        wireSlider('slider-freq2', 'freq2', function (v) { return v + ' Hz'; });
+        wireSlider('slider-freq3', 'freq3', function (v) { return v + ' Hz'; });
+        wireSlider('slider-noise', 'noiseLevel', function (v) { return v.toFixed(2); });
+    })();
+    </script>
+</body>
+</html>

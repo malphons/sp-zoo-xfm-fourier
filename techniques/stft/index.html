@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Short-Time Fourier Transform — Signal Processing Zoo</title>
+    <meta name="description" content="Interactive deep-dive into the STFT with D3.js waveform, spectrum, and spectrogram visualization.">
+
+    <style>
+        :root {
+            --bg-primary:#0d1117;--bg-secondary:#161b22;--bg-card:#1c2128;
+            --bg-card-hover:#272d36;--bg-input:#21262d;
+            --text-primary:#e6edf3;--text-secondary:#8b949e;--text-muted:#6e7681;
+            --text-link:#58a6ff;--border-default:#30363d;--border-muted:#21262d;
+            --radius-sm:6px;--radius-md:10px;--transition:.2s ease;
+        }
+        :root[data-theme="light"] {
+            --bg-primary:#ffffff;--bg-secondary:#f6f8fa;--bg-card:#ffffff;
+            --bg-card-hover:#f3f4f6;--bg-input:#f6f8fa;
+            --text-primary:#1f2328;--text-secondary:#656d76;--text-muted:#8b949e;
+            --text-link:#0969da;--border-default:#d0d7de;--border-muted:#d8dee4;
+        }
+        *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+        body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+             color:var(--text-primary);background:var(--bg-primary);-webkit-font-smoothing:antialiased;
+             line-height:1.6}
+    </style>
+    <link rel="stylesheet" href="../../css/item.css">
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+    <div class="item-page">
+
+        <nav class="item-nav">
+            <a href="https://malphons.github.io/app_ma_signalprocessing_zoo/" class="item-nav__back">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M19 12H5M12 19l-7-7 7-7"/>
+                </svg>
+                Back to Zoo
+            </a>
+        </nav>
+
+        <section class="item-hero">
+            <h1 class="item-hero__title">Short-Time Fourier Transform</h1>
+            <div class="item-hero__meta">
+                <span class="item-hero__badge" style="background:#58a6ff;color:#fff">Transforms</span>
+                <span class="item-hero__badge" style="background:rgba(88,166,255,.15);color:#58a6ff">Fourier</span>
+                <span class="item-hero__year">Est. 1946</span>
+            </div>
+            <p class="item-hero__desc">
+                Applies windowed Fourier analysis to capture how the frequency content of a signal
+                evolves over time, producing a time-frequency representation (spectrogram).
+            </p>
+        </section>
+
+        <!-- Interactive Diagram -->
+        <div class="item-diagram">
+            <div class="item-diagram__controls">
+                <button class="item-diagram__btn" id="btn-spectrogram">Spectrogram View</button>
+                <button class="item-diagram__btn" onclick="SPZoo.diagram.resetZoom()">Reset View</button>
+            </div>
+            <div id="diagram-container"></div>
+            <div id="diagram-stats" style="padding:8px 0 0;font-size:.78rem;color:var(--text-muted)"></div>
+        </div>
+
+        <!-- Controls -->
+        <div class="item-slider" id="slider-signal">
+            <span class="item-slider__label">Signal Type:</span>
+            <select class="item-slider__input" style="flex:0;width:auto;padding:4px 8px;background:var(--bg-input);color:var(--text-primary);border:1px solid var(--border-default);border-radius:6px">
+                <option value="chirp" selected>Chirp (sweep)</option>
+                <option value="multi">Multi-sine</option>
+            </select>
+            <span class="item-slider__value">Chirp</span>
+        </div>
+        <div class="item-slider" id="slider-winsize">
+            <span class="item-slider__label">Window Size:</span>
+            <select class="item-slider__input" style="flex:0;width:auto;padding:4px 8px;background:var(--bg-input);color:var(--text-primary);border:1px solid var(--border-default);border-radius:6px">
+                <option value="16">16</option>
+                <option value="32">32</option>
+                <option value="64" selected>64</option>
+                <option value="128">128</option>
+            </select>
+            <span class="item-slider__value">64</span>
+        </div>
+        <div class="item-slider" id="slider-wintype">
+            <span class="item-slider__label">Window Type:</span>
+            <select class="item-slider__input" style="flex:0;width:auto;padding:4px 8px;background:var(--bg-input);color:var(--text-primary);border:1px solid var(--border-default);border-radius:6px">
+                <option value="hann" selected>Hann</option>
+                <option value="hamming">Hamming</option>
+                <option value="blackman">Blackman</option>
+                <option value="rectangular">Rectangular</option>
+            </select>
+            <span class="item-slider__value">Hann</span>
+        </div>
+        <div class="item-slider" id="slider-hop">
+            <span class="item-slider__label">Hop Size:</span>
+            <input type="range" class="item-slider__input" min="4" max="64" step="4" value="16">
+            <span class="item-slider__value">16</span>
+        </div>
+        <div class="item-slider" id="slider-winpos">
+            <span class="item-slider__label">Window Position:</span>
+            <input type="range" class="item-slider__input" min="0" max="448" step="1" value="0">
+            <span class="item-slider__value">0</span>
+        </div>
+
+        <!-- Tabs -->
+        <div class="item-tabs">
+            <button class="item-tab-btn item-tab-btn--active" data-tab="overview">Overview</button>
+            <button class="item-tab-btn" data-tab="howto">How It Works</button>
+            <button class="item-tab-btn" data-tab="math">Math</button>
+            <button class="item-tab-btn" data-tab="code">Code</button>
+            <button class="item-tab-btn" data-tab="references">References</button>
+        </div>
+
+        <!-- Tab: Overview -->
+        <div class="item-tab-content item-tab-content--active" id="tab-overview">
+            <div class="item-section">
+                <h2>Overview</h2>
+                <p>
+                    The Short-Time Fourier Transform (STFT) addresses the DFT's lack of time
+                    localization by sliding a window across the signal and computing the FFT of
+                    each windowed segment. The result is a 2D time-frequency representation:
+                    each column represents the spectrum at a particular time instant.
+                </p>
+
+                <h3>When to Use</h3>
+                <ul>
+                    <li>Analyzing signals whose frequency content changes over time (speech, music, chirps)</li>
+                    <li>Creating spectrograms for visual time-frequency analysis</li>
+                    <li>Pre-processing step for audio feature extraction</li>
+                </ul>
+
+                <h3>Key Properties</h3>
+                <ul>
+                    <li><strong>Time-frequency tradeoff</strong> &mdash; wider windows give better frequency resolution but worse time resolution, and vice versa</li>
+                    <li><strong>Window function matters</strong> &mdash; Hann, Hamming, and Blackman windows reduce spectral leakage compared to rectangular</li>
+                    <li><strong>Hop size</strong> &mdash; controls the overlap between adjacent frames and temporal sampling density</li>
+                    <li><strong>Heisenberg uncertainty</strong> &mdash; cannot have arbitrarily fine resolution in both time and frequency simultaneously</li>
+                </ul>
+
+                <div class="item-proscons">
+                    <div class="item-pros">
+                        <h4>Pros</h4>
+                        <ul>
+                            <li>Provides time localization that DFT/FFT lack</li>
+                            <li>Invertible (perfect reconstruction with proper overlap-add)</li>
+                            <li>Computationally efficient using FFT per frame</li>
+                        </ul>
+                    </div>
+                    <div class="item-cons">
+                        <h4>Cons</h4>
+                        <ul>
+                            <li>Fixed resolution: window size is a compromise between time and frequency precision</li>
+                            <li>Cannot adapt resolution to signal content (wavelets can)</li>
+                            <li>Heisenberg uncertainty sets a fundamental limit</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: How It Works -->
+        <div class="item-tab-content" id="tab-howto">
+            <div class="item-section">
+                <h2>How It Works</h2>
+                <p>
+                    The STFT slides a window function across the signal, extracting short overlapping
+                    frames and computing the FFT of each one. The result is a matrix of complex
+                    coefficients indexed by time (frame) and frequency (bin).
+                </p>
+                <ol style="color:var(--text-secondary);padding-left:20px;margin-bottom:16px">
+                    <li style="margin-bottom:8px">
+                        <strong>Choose window parameters:</strong> Select a window function $w[n]$
+                        (e.g., Hann), window size $M$, and hop size $H$.
+                    </li>
+                    <li style="margin-bottom:8px">
+                        <strong>Extract a frame:</strong> Multiply the signal by the shifted window:
+                        $x_m[n] = x[n] \cdot w[n - mH]$ for frame $m$.
+                    </li>
+                    <li style="margin-bottom:8px">
+                        <strong>Compute FFT:</strong> Apply the FFT to each windowed frame $x_m[n]$
+                        (zero-pad to the next power of 2 if needed).
+                    </li>
+                    <li style="margin-bottom:8px">
+                        <strong>Build the spectrogram:</strong> Stack the magnitude spectra
+                        $|X_m[k]|$ column by column to form the time-frequency matrix.
+                    </li>
+                </ol>
+                <p>
+                    Use the "Window Position" slider to see how the window slides across the
+                    chirp signal. Toggle "Spectrogram View" to see the full time-frequency picture.
+                    Try different window sizes to observe the time-frequency tradeoff.
+                </p>
+            </div>
+        </div>
+
+        <!-- Tab: Math -->
+        <div class="item-tab-content" id="tab-math">
+            <div class="item-section">
+                <h2>Key Equations</h2>
+
+                <div class="item-math">
+                    <div class="item-math__label">STFT (Analysis)</div>
+                    <p>$$X(m, k) = \sum_{n=0}^{M-1} x[n + mH] \, w[n] \, e^{-j \frac{2\pi}{M} kn}$$</p>
+                </div>
+
+                <div class="item-math">
+                    <div class="item-math__label">Spectrogram</div>
+                    <p>$$S(m, k) = |X(m, k)|^2$$</p>
+                </div>
+
+                <div class="item-math">
+                    <div class="item-math__label">Hann Window</div>
+                    <p>$$w[n] = 0.5 \left(1 - \cos\!\left(\frac{2\pi n}{M-1}\right)\right), \quad n = 0, \ldots, M-1$$</p>
+                </div>
+
+                <div class="item-math">
+                    <div class="item-math__label">Time-Frequency Resolution</div>
+                    <p>$$\Delta t \cdot \Delta f \geq \frac{1}{4\pi}$$</p>
+                    <p style="font-size:.85rem;color:var(--text-muted)">
+                        Heisenberg-Gabor uncertainty principle: you cannot make both $\Delta t$ and $\Delta f$ arbitrarily small.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: Code -->
+        <div class="item-tab-content" id="tab-code">
+            <div class="item-section">
+                <h2>Example Usage</h2>
+                <div class="item-code">
+                    <div class="item-code__label">Python (SciPy)</div>
+                    <pre><code>import numpy as np
+from scipy.signal import stft
+import matplotlib.pyplot as plt
+
+fs = 512
+t = np.arange(512) / fs
+
+# Chirp signal: 5 Hz to 100 Hz
+x = np.sin(2*np.pi * (5*t + 47.5*t**2))
+
+# Compute STFT
+f, t_stft, Zxx = stft(x, fs=fs, window='hann',
+                       nperseg=64, noverlap=48)
+
+plt.pcolormesh(t_stft, f, np.abs(Zxx),
+               shading='gouraud', cmap='inferno')
+plt.ylabel('Frequency (Hz)')
+plt.xlabel('Time (s)')
+plt.title('STFT Spectrogram')
+plt.show()</code></pre>
+                </div>
+
+                <h2>From Scratch</h2>
+                <div class="item-code">
+                    <div class="item-code__label">Python</div>
+                    <pre><code>import numpy as np
+
+def stft(x, win_size=64, hop=16, window='hann'):
+    """Compute STFT with given window parameters."""
+    N = len(x)
+    if window == 'hann':
+        w = 0.5 * (1 - np.cos(2*np.pi*np.arange(win_size)/(win_size-1)))
+    else:
+        w = np.ones(win_size)
+
+    frames = []
+    for start in range(0, N - win_size + 1, hop):
+        frame = x[start:start+win_size] * w
+        # Zero-pad to next power of 2
+        n_fft = int(2**np.ceil(np.log2(win_size)))
+        X = np.fft.fft(frame, n=n_fft)
+        frames.append(np.abs(X[:n_fft//2]))
+
+    return np.array(frames).T  # shape: (freq_bins, time_frames)</code></pre>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: References -->
+        <div class="item-tab-content" id="tab-references">
+            <div class="item-section">
+                <h2>Key References</h2>
+                <ul>
+                    <li>Gabor, D. (1946). Theory of Communication. <em>J. IEE</em>, 93(26), 429-457.</li>
+                    <li>Allen, J.B. (1977). Short Term Spectral Analysis, Synthesis, and Modification by Discrete Fourier Transform. <em>IEEE Trans. ASSP</em>, 25(3), 235-238.</li>
+                    <li>Oppenheim, A.V. &amp; Schafer, R.W. (2010). <em>Discrete-Time Signal Processing</em>, 3rd ed., Ch. 10.</li>
+                </ul>
+
+                <h3>Related Techniques</h3>
+                <div class="item-related">
+                    <a href="../dft/" class="item-related__link">Discrete Fourier Transform</a>
+                    <a href="../fft/" class="item-related__link">Fast Fourier Transform</a>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script src="js/data.js"></script>
+    <script src="../../js/shared-diagram.js"></script>
+    <script src="../../js/shared-tabs.js"></script>
+
+    <script>
+    (function () {
+        SPZoo.tabs.init();
+
+        var data = SPZoo.itemData;
+        var p = data.params;
+
+        SPZoo.diagram.init('#diagram-container', data.config);
+
+        var spectrogramMode = false;
+        var samples = data.generateSignal(p);
+
+        function update() {
+            samples = data.generateSignal(p);
+            redraw();
+        }
+
+        function redraw() {
+            SPZoo.diagram.clear();
+            SPZoo.diagram.drawWaveform(samples);
+
+            if (spectrogramMode) {
+                var frames = data.computeSTFT(samples, p);
+                SPZoo.diagram.drawSpectrogram(frames);
+            } else {
+                /* Show spectrum of the current windowed frame */
+                var winPos = parseInt(document.querySelector('#slider-winpos input').value);
+                var win = data.getWindow(p.windowSize, p.windowType);
+
+                /* Draw window highlight on waveform */
+                SPZoo.diagram.drawWindowHighlight(winPos, p.windowSize, p.N);
+
+                /* Compute single-frame spectrum */
+                var frameData = [];
+                var fftSize = 1;
+                while (fftSize < p.windowSize) fftSize <<= 1;
+                var real = new Array(fftSize);
+                var imag = new Array(fftSize);
+                for (var i = 0; i < fftSize; i++) {
+                    real[i] = (i < p.windowSize && winPos + i < samples.length) ?
+                              samples[winPos + i] * win[i] : 0;
+                    imag[i] = 0;
+                }
+                /* Simple inline FFT for display */
+                var N = fftSize;
+                var logN = Math.round(Math.log2(N));
+                for (var i = 0; i < N; i++) {
+                    var j = 0;
+                    for (var b = 0; b < logN; b++) j = (j << 1) | ((i >> b) & 1);
+                    if (j > i) {
+                        var tmp = real[i]; real[i] = real[j]; real[j] = tmp;
+                        tmp = imag[i]; imag[i] = imag[j]; imag[j] = tmp;
+                    }
+                }
+                for (var s = 1; s <= logN; s++) {
+                    var m = 1 << s;
+                    var halfM = m >> 1;
+                    var wR = Math.cos(-2 * Math.PI / m);
+                    var wI = Math.sin(-2 * Math.PI / m);
+                    for (var k = 0; k < N; k += m) {
+                        var tR = 1, tI = 0;
+                        for (var j = 0; j < halfM; j++) {
+                            var uR = tR * real[k+j+halfM] - tI * imag[k+j+halfM];
+                            var uI = tR * imag[k+j+halfM] + tI * real[k+j+halfM];
+                            real[k+j+halfM] = real[k+j] - uR;
+                            imag[k+j+halfM] = imag[k+j] - uI;
+                            real[k+j] += uR;
+                            imag[k+j] += uI;
+                            var tmp = tR * wR - tI * wI;
+                            tI = tR * wI + tI * wR;
+                            tR = tmp;
+                        }
+                    }
+                }
+
+                var halfBins = fftSize / 2;
+                var mag = new Array(halfBins);
+                var maxMag = 0;
+                for (var k = 0; k < halfBins; k++) {
+                    mag[k] = Math.sqrt(real[k]*real[k] + imag[k]*imag[k]) / fftSize;
+                    if (mag[k] > maxMag) maxMag = mag[k];
+                }
+                if (maxMag > 0) {
+                    for (var k = 0; k < halfBins; k++) mag[k] /= maxMag;
+                }
+                SPZoo.diagram.drawSpectrum(mag);
+            }
+
+            var statsEl = document.getElementById('diagram-stats');
+            if (statsEl) {
+                var numFrames = Math.floor((p.N - p.windowSize) / p.hopSize) + 1;
+                statsEl.textContent = 'N = ' + p.N + ' | Window: ' + p.windowSize +
+                    ' (' + p.windowType + ') | Hop: ' + p.hopSize +
+                    ' | Frames: ' + numFrames +
+                    ' | Freq res: ' + (p.fs / p.windowSize).toFixed(1) + ' Hz';
+            }
+        }
+
+        update();
+
+        /* Spectrogram toggle */
+        document.getElementById('btn-spectrogram').addEventListener('click', function () {
+            spectrogramMode = !spectrogramMode;
+            this.textContent = spectrogramMode ? 'Spectrum View' : 'Spectrogram View';
+            redraw();
+        });
+
+        /* Signal type dropdown */
+        var sigSelect = document.querySelector('#slider-signal select');
+        var sigDisplay = document.querySelector('#slider-signal .item-slider__value');
+        sigSelect.addEventListener('change', function () {
+            p.signalType = this.value;
+            sigDisplay.textContent = this.value === 'chirp' ? 'Chirp' : 'Multi-sine';
+            update();
+        });
+
+        /* Window size dropdown */
+        var winSizeSelect = document.querySelector('#slider-winsize select');
+        var winSizeDisplay = document.querySelector('#slider-winsize .item-slider__value');
+        winSizeSelect.addEventListener('change', function () {
+            p.windowSize = parseInt(this.value);
+            winSizeDisplay.textContent = this.value;
+            /* Update window position max */
+            var winPosInput = document.querySelector('#slider-winpos input');
+            winPosInput.max = p.N - p.windowSize;
+            if (parseInt(winPosInput.value) > p.N - p.windowSize) {
+                winPosInput.value = 0;
+            }
+            redraw();
+        });
+
+        /* Window type dropdown */
+        var winTypeSelect = document.querySelector('#slider-wintype select');
+        var winTypeDisplay = document.querySelector('#slider-wintype .item-slider__value');
+        winTypeSelect.addEventListener('change', function () {
+            p.windowType = this.value;
+            winTypeDisplay.textContent = this.options[this.selectedIndex].text;
+            redraw();
+        });
+
+        /* Hop size slider */
+        var hopInput = document.querySelector('#slider-hop input');
+        var hopDisplay = document.querySelector('#slider-hop .item-slider__value');
+        hopInput.addEventListener('input', function () {
+            p.hopSize = parseInt(this.value);
+            hopDisplay.textContent = this.value;
+            redraw();
+        });
+
+        /* Window position slider */
+        var winPosInput = document.querySelector('#slider-winpos input');
+        var winPosDisplay = document.querySelector('#slider-winpos .item-slider__value');
+        winPosInput.max = p.N - p.windowSize;
+        winPosInput.addEventListener('input', function () {
+            winPosDisplay.textContent = this.value;
+            redraw();
+        });
+    })();
+    </script>
+</body>
+</html>
